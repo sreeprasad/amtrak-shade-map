@@ -174,4 +174,5 @@ update(!!had);view(st.view);let w=0;const ro=new ResizeObserver(()=>{if(G)G.size
 import('./scene.js').then(m=>{G=m.make($('gl'),$('glare'));$('msg').remove();view(st.view);if(!reduce&&!had)play();window.__ok=1}).catch(e=>{G=null;window.__e=String(e&&e.stack||e);$('msg').textContent='The 3D view could not load in this browser. The seat advice and times still work.'})};
 const hot=window.claude?.hot;hot?.snapshot?.(()=>st);hot?.ready?hot.ready(start):start(hot?.data);
 window.__v={set(o){stop();window.__still=1;Object.assign(st,o);if(G)G.snap();ribbon();view(st.view)},adv(n,d){for(let i=0;i<n;i++)draw(d)},info:()=>G&&G.info()};
-}</script></body></html>
+}</script><!-- Cloudflare Web Analytics --><script type='module' src='https://static.cloudflareinsights.com/beacon.min.js' data-cf-beacon='{"token": "5c9197f72fe44cd1bdb97ee59612f58d"}'></script><!-- End Cloudflare Web Analytics -->
+</body></html>
