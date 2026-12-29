@@ -5,8 +5,8 @@
 
 Currently supports 
 
-Capital Corridor
-Caltrain
-Pacific Surfliner
-Coast Starlight
-California Zephyr 
+- Capital Corridor
+- Caltrain
+- Pacific Surfliner
+- Coast Starlight
+- California Zephyr 
