@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Amtrak shade map</title>
+<meta name="claude:search" content="A realistic 3D train car that shows how sunlight moves across the seats on five train routes: Capitol Corridor, Caltrain, Pacific Surfliner, Coast Starlight and California Zephyr. Glide down the aisle, sit in your own seat or look at the cut-open car while light, tree shadows, ocean and sunset pass. Pick a route, stations, date and train to learn which side is shady. Also called a sun side or shady seat finder.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;600;800&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0f1d1e);--ink:light-dark(#142b2c,#edf5f3);--soft:light-dark(#506567,#a5bab9);--line:light-dark(#d3dddc,#2a4142);--fill:light-dark(#eaf0ef,#1b3132);--hot:#ff6a1a;--shade:light-dark(#2f6d73,#2f6d73)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Hanken Grotesk","Segoe UI",sans-serif;overflow-x:clip}
+h1,h2,p{margin:0}.in{max-width:1240px;margin:auto;padding-inline:max(16px,3vw)}
+button,select,input{font:inherit;color:inherit}button{cursor:pointer}
+:focus-visible{outline:3px solid var(--hot);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style></head><body>
+
+<style>
+header{padding-block:16px 14px}
+header .in{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.5fr);gap:12px 36px;align-items:center}
+h1{font-size:clamp(32px,4.4vw,44px);line-height:1.04;font-weight:800;letter-spacing:-.025em;text-wrap:balance}
+#why{margin-top:5px;line-height:1.4;color:var(--soft)}
+form{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px}form label{grid-column:span 2}form .rt{grid-column:span 2}
+label{display:grid;gap:2px;font-size:14px;color:var(--soft)}
+form select,form input{height:44px;width:100%;border:0;border-radius:8px;background:var(--fill);color:var(--ink);padding:0 10px;font-size:16px}
+@media(max-width:900px){form{grid-template-columns:repeat(2,minmax(0,1fr))}form label{grid-column:span 1}form .rt{grid-column:1/-1}}
+@media(max-width:560px){header .in{grid-template-columns:minmax(0,1fr)}}
+</style>
+<header><div class="in"><div><h1 id="ans">Finding the shady side</h1><p id="why"></p></div>
+<form id="f"><label class="rt">Route<select id="route"></select></label><label>From<select id="from"></select></label><label>To<select id="to"></select></label><label>Date<input type="date" id="date"></label><label>Train<select id="train"></select></label></form></div></header>
+
+<style>
+#scene{position:relative;height:clamp(360px,66vh,720px);background:#141d20;overflow:hidden;color:#fff}
+#gl{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:pan-y;cursor:grab}#gl:active{cursor:grabbing}
+#glare{position:absolute;inset:0;pointer-events:none;opacity:0;mix-blend-mode:screen;background:radial-gradient(circle at var(--gx,50%) var(--gy,50%),#fff3d2 0,#ffcf86aa 12%,#ff9d3f55 34%,#0000 75%)}
+.seg{position:absolute;left:max(16px,3vw);top:14px;display:flex;background:#0d2022d9;border-radius:10px;padding:4px}
+.seg button{height:44px;border:0;border-radius:7px;background:none;color:#fff;padding:0 16px;font-weight:600}.seg [aria-pressed=true]{background:#fff;color:#142b2c}
+#say{position:absolute;left:max(16px,3vw);right:max(16px,3vw);bottom:14px;display:flex;flex-wrap:wrap;gap:4px 14px;align-items:baseline;pointer-events:none}
+#say>*{background:#0d2022d9;padding:5px 12px;border-radius:8px}
+#clock{font-size:24px;font-weight:800;font-variant-numeric:tabular-nums;line-height:1.3}
+#msg{position:absolute;inset:0;display:grid;place-items:center;padding:24px;text-align:center;color:#fff;font-weight:600}
+#scene::after{content:'';position:absolute;inset:0;pointer-events:none;background:radial-gradient(ellipse at 50% 48%,#0000 55%,#0005 120%)}
+.seg,#say{z-index:2}</style>
+<div id="scene"><p id="msg">Loading the train</p><canvas id="gl" aria-label="3D train car. Drag to look around, tap a seat to choose it."></canvas><div id="glare"></div>
+<div class="seg" role="group" aria-label="View"><button type="button" id="vin" aria-pressed="true">Inside</button><button type="button" id="vseat" aria-pressed="false">My seat</button><button type="button" id="vcar" aria-pressed="false">Cutaway</button></div>
+<div id="say"><span id="clock"></span><span id="where"></span></div></div>
+
+<style>
+#ctl{padding-block:14px 30px}
+.play{display:grid;grid-template-columns:auto minmax(0,1fr);gap:0 18px;align-items:center}
+#play{height:48px;width:104px;border:0;border-radius:10px;background:var(--hot);color:#241000;font-weight:800}
+.tl{position:relative;padding-top:4px}
+#rib{height:16px;border-radius:8px;margin-inline:14px}
+#t{display:block;width:100%;height:44px;margin:-30px 0 0;appearance:none;background:none;cursor:grab;position:relative}
+#t::-webkit-slider-runnable-track{height:16px}#t::-webkit-slider-thumb{appearance:none;width:28px;height:28px;margin-top:-6px;border-radius:50%;background:#fff;border:5px solid #142b2c}
+#t::-moz-range-thumb{width:18px;height:18px;border-radius:50%;background:#fff;border:5px solid #142b2c}
+#ticks{position:relative;height:40px;margin:-4px 14px 0;font-size:14px;line-height:1.25;color:var(--soft)}
+#ticks span{position:absolute;transform:translateX(-50%);white-space:nowrap;text-align:center}#ticks span:first-child{transform:none;text-align:left}#ticks span:last-child{transform:translateX(-100%);text-align:right}
+.opt{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:14px 28px;align-items:end;margin-top:16px}
+#seats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+#seats button{border:2px solid transparent;border-radius:10px;background:var(--fill);padding:9px 12px;text-align:left;line-height:1.3}
+#seats b{display:block;font-weight:800}#seats span{font-size:14px;color:var(--soft)}#seats [aria-pressed=true]{border-color:var(--hot)}
+.late{display:flex;align-items:center;gap:4px}.late button{width:44px;height:44px;border:0;border-radius:10px;background:var(--fill);font-size:20px}.late output{min-width:6.6em;text-align:center;font-size:15px}
+@media(max-width:760px){.opt{grid-template-columns:minmax(0,1fr)}#seats{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:560px){.play{grid-template-columns:minmax(0,1fr);gap:12px}#play{width:100%}}
+</style>
+<section id="ctl"><div class="in">
+<div class="play"><button id="play" type="button">Play trip</button><div class="tl"><div id="rib"></div><input type="range" id="t" step="any" aria-label="Time during the trip"><div id="ticks"></div></div></div>
+<div class="opt"><div id="seats" role="group" aria-label="Your seat"></div><div class="late"><button type="button" id="less" aria-label="Five minutes less delay">−</button><output id="late">On time</output><button type="button" id="more" aria-label="Five minutes more delay">+</button></div></div>
+</div></section>
+
+<style>
+#day{background:var(--fill);padding-block:28px 34px}h2{font-size:26px;line-height:1.1;font-weight:800;letter-spacing:-.01em}
+#day .in>p{color:var(--soft);margin:6px 0 14px}
+#deps{display:grid;grid-template-columns:repeat(auto-fill,minmax(138px,1fr));gap:8px}
+#deps button{border:2px solid transparent;border-radius:10px;background:var(--bg);padding:11px 13px;text-align:left;line-height:1.35}#deps [aria-pressed=true]{border-color:var(--hot)}
+#deps b{display:block;font-size:19px;font-weight:800}#deps span{font-size:14px;color:var(--soft)}
+footer{padding-block:24px 36px;font-size:15px;color:var(--soft)}footer p{max-width:86ch}
+</style>
+<section id="day"><div class="in"><h2 id="dh">Every train that day</h2><p id="dp">The shadier side for each departure, with minutes of sun on that side.</p><div id="deps"></div></div></section>
+<footer><div class="in"><p>In the timeline, orange is direct sun on your seat, pale orange is low sun reaching across the car, and teal is shade. <span id="note"></span> The sun's position is calculated for your date and time. Every route uses the same train car, so real windows and seats may differ. Caltrain's track bends are approximate, and the scenery is illustrative. Clouds, hills, buildings and curtains are not included. Left and right assume you face the front of the train. Check times with Amtrak before you travel. This is a personal project and is not affiliated with Amtrak or Caltrain.</p></div></footer>
+
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.164.1/build/three.module.min.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.164.1/examples/jsm/","three/examples/jsm/":"https://cdn.jsdelivr.net/npm/three@0.164.1/examples/jsm/","n8ao":"https://cdn.jsdelivr.net/npm/n8ao@1.9.4/dist/N8AO.js","postprocessing":"https://cdn.jsdelivr.net/npm/postprocessing@6.35.3/build/index.js"}}</script>
+<script>{
+const $=i=>document.getElementById(i),R=Math.PI/180,COLS=['Left window','Left aisle','Right aisle','Right window'];
+const mod=(a,n)=>((a%n)+n)%n;
+const clock=m=>{m=mod(Math.round(m),1440);const h=Math.floor(m/60);return (h%12||12)+':'+String(m%60).padStart(2,'0')+(h<12?' am':' pm')};
+const dur=m=>{const h=Math.floor(m/60),k=m%60;return h?h+' h'+(k?' '+k+' min':''):k+' min'};
+
+/* ---- track: distance along the line, heading at any point ---- */
+let RT={},P={},C=null;/* C = current route */
+const setup=q=>{if(q.K)return q;if(!Array.isArray(q.trk[0])){let a=0,b=0;const o=[];for(let i=0;i<q.trk.length;i+=2){a+=q.trk[i];b+=q.trk[i+1];o.push([a/1e4,b/1e4])}q.trk=o}const K=[0],T=q.trk;for(let i=1;i<T.length;i++)K[i]=K[i-1]+Math.hypot((T[i][0]-T[i-1][0])*111.2,(T[i][1]-T[i-1][1])*111.2*Math.cos(T[i][0]*R));q.K=K;q.tot=K.at(-1);return q};
+const at=s=>{const K=C.K,T=C.trk;s=clampN(s,0,C.tot);let a=0,b=K.length-1;while(b-a>1){const c=(a+b)>>1;K[c]<=s?a=c:b=c}const f=(s-K[a])/((K[b]-K[a])||1);return[T[a][0]+f*(T[b][0]-T[a][0]),T[a][1]+f*(T[b][1]-T[a][1])]};
+const clampN=(v,a,b)=>Math.max(a,Math.min(b,v));
+const heading=(s,d)=>{const w=C.wide?.8:.15,a=at(s-w),b=at(s+w);return mod(Math.atan2((b[1]-a[1])*Math.cos(a[0]*R),b[0]-a[0])/R+(d<0?180:0),360)};
+const kmAt=(T,m)=>{const O=T.s,k=i=>C.st[O[i][0]][2];if(m<=O[0][1])return k(0);for(let i=1;i<O.length;i++)if(m<=O[i][1])return k(i-1)+(k(i)-k(i-1))*Math.max(0,m-O[i-1][2])/Math.max(1,O[i][1]-O[i-1][2]);return k(O.length-1)};
+
+/* ---- sun position (NOAA low-precision method) ---- */
+const fmt=new Intl.DateTimeFormat('en-US',{timeZone:'America/Los_Angeles',hour:'numeric',hourCycle:'h23'});
+const offs={};
+const utc=(d,m)=>{const[y,mo,da]=d.split('-').map(Number);if(offs[d]==null)offs[d]=20-+fmt.format(Date.UTC(y,mo-1,da,20));return Date.UTC(y,mo-1,da)+(m+offs[d]*60)*6e4};
+const sunAt=(ms,lat,lon)=>{const n=ms/864e5-10957.5,L=mod(280.46+.9856474*n,360),g=mod(357.528+.9856003*n,360)*R,l=(L+1.915*Math.sin(g)+.02*Math.sin(2*g))*R,e=(23.439-4e-7*n)*R,ra=Math.atan2(Math.cos(e)*Math.sin(l),Math.cos(l)),dc=Math.asin(Math.sin(e)*Math.sin(l)),H=(mod(280.46062+360.98564737*n,360)+lon)*R-ra,p=lat*R;
+return{alt:Math.asin(Math.sin(p)*Math.sin(dc)+Math.cos(p)*Math.cos(dc)*Math.cos(H))/R,az:mod(Math.atan2(-Math.sin(H),Math.tan(dc)*Math.cos(p)-Math.sin(p)*Math.cos(H))/R,360)}};
+
+/* ---- car, in metres: front is +x, right side is +y ---- */
+const PITCH=1.05,WIN=.82,HALF=1.35,DROP=.7,SY=[-1.05,-.54,.54,1.05],SH=.23,SD=.5;
+const light=(alt,rel)=>{if(alt<.6)return null;const s=Math.sin(rel*R),c=Math.cos(rel*R),reach=DROP/Math.tan(alt*R),D=Math.min(Math.abs(s)*reach,2*HALF);if(D<.02)return null;return{side:s<0?-1:1,D,k:-c/Math.max(Math.abs(s),1e-6)}};
+const lit=(li,col)=>{if(!li)return 0;let n=0;for(let i=0;i<5;i++)for(let j=0;j<6;j++){const y=SY[col]+SH*(i-2)/2.2,x=SD*(j-2.5)/6,d=li.side<0?y+HALF:HALF-y;if(d>li.D)continue;const w=mod(x-li.k*d+PITCH/2,PITCH)-PITCH/2;if(Math.abs(w)<WIN/2)n++}return n/30*((SY[col]<0)===(li.side<0)?1:.4)};
+
+let st={route:'cap',from:'SJC',to:'SAC',date:'',train:'538',t:null,late:0,col:3,seat:3,view:'in',side:0},S=[],playing=0,raf=0,dirty=1,G=null;
+const ix=c=>C.st.findIndex(s=>s[0]===c),stop0=(T,i)=>{const o=T.s.find(o=>o[0]===i);return o?o[1]:null},leave=(T,i)=>{const o=T.s.find(o=>o[0]===i);return o?o[2]:null};
+/* times are Pacific minutes; shift each train so that 0 is midnight of the day you board */
+const serves=T=>{const F=ix(st.from),Z=ix(st.to),a=leave(T,F),b=stop0(T,Z);return a!=null&&b!=null&&b>a};
+/* does this train run on the date you board? the timetable day is the day it left its first station */
+const runs=T=>{const F=ix(st.from),k=Math.floor((leave(T,F)+C.st[F][3])/1440),d=new Date(Date.parse(st.date+'T12:00Z')-k*864e5),q=d.toISOString().slice(0,10).replace(/-/g,''),w=(d.getUTCDay()+6)%7;return T.w.some(v=>q>=v[0]&&q<=v[1]&&v[2][w]==='1')};
+const shift=T=>{const a=leave(T,ix(st.from)),base=Math.floor((a+C.st[ix(st.from)][3])/1440)*1440;return{n:T.n,d:T.d,s:T.s.map(o=>[o[0],o[1]-base,o[2]-base])}};
+let nodate=false,now=null;const tr=()=>now;
+const nearest=s=>{let n=0;C.st.forEach((c,i)=>{if(Math.abs(c[2]-s)<Math.abs(C.st[n][2]-s))n=i});return n};
+const long=()=>S.length&&(S.at(-1).m+C.st[ix(st.to)][3]>=1440||S[0].m<0);
+const dayName=m=>new Date(Date.parse(st.date+'T12:00Z')+Math.floor(m/1440)*864e5).toLocaleDateString('en-US',{weekday:'short',timeZone:'UTC'});
+const when=(m,i)=>{const l=m+C.st[i][3];return(long()?dayName(l)+' ':'')+clock(l)};
+/* at a dead-end station the train leaves the other way, so your seat now faces backward */
+const turned=(T,s)=>{if(!C.rev)return false;const k=C.st[ix(C.rev)][2],a=C.st[ix(st.from)][2],b=C.st[ix(st.to)][2];return (k-a)*T.d>.5&&(b-k)*T.d>.5&&(s-k)*T.d>.2};
+const moment=(T,m)=>{const s=kmAt(T,m),p=at(s),h=heading(s,T.d),q=sunAt(utc(st.date,m+st.late),p[0],p[1]),back=turned(T,s),rel=mod(q.az-h+(back?0:180),360)-180;return{m,s,p,h,...q,rel,back,li:light(q.alt,rel)}};
+const sum=(T,step=1)=>{const a=leave(T,ix(st.from)),b=stop0(T,ix(st.to)),o=[];for(let m=a;m<b;m+=step){const x=moment(T,m);x.v=[0,1,2,3].map(c=>lit(x.li,c));o.push(x)}return o};
+const mins=(o,c)=>o.filter(x=>x.li&&(x.li.side<0)===(c<2)&&x.v[c]>.1).length;
+const pick=(L,Q)=>Math.abs(L-Q)<5?0:L<Q?-1:1;
+const ROWS=9;
+const reduce=matchMedia('(prefers-reduced-motion:reduce)').matches;
+
+/* ================= page ================= */
+const DIRS=['north','northeast','east','southeast','south','southwest','west','northwest'];
+let sm=null;function draw(dt=0){const x=moment(tr(),st.t);if(dt&&sm!=null&&playing){const d=mod(x.rel-sm+180,360)-180;x.rel=mod(sm+d*Math.min(1,dt*1.6)+180,360)-180;x.li=light(x.alt,x.rel)}sm=x.rel;const up=x.alt>-.6,ab=Math.abs(x.rel),L=x.rel<0?'left':'right';const n=nearest(x.s),NM=i=>C.st[i][1],T=tr();let nx=T.s.length-1;for(let i=0;i<T.s.length;i++)if(T.s[i][1]>=st.t-.01){nx=i;break}const place=Math.abs(C.st[n][2]-x.s)>18&&nx>0?`Between ${NM(T.s[nx-1][0])} and ${NM(T.s[nx][0])}`:`Near ${NM(n)}`;
+const v=lit(x.li,st.col);$('clock').textContent=when(st.t+st.late,n);$('where').textContent=`${place}, heading ${DIRS[Math.round(x.h/45)%8]}. `+(!up?'The sun is down.':ab<15?'Sun is straight ahead.':ab>165?'Sun is behind the train.':`Sun on the ${L}, ${Math.max(0,Math.round(x.alt))}° high.`)+(up?(v>.45?' Your seat is in the sun.':v>.1?' Your seat is partly sunny.':' Your seat is in shade.'):'');
+$('t').value=st.t;$('t').setAttribute('aria-valuetext',when(st.t+st.late,n));if(G){const w=C.sea.find(q=>x.s>=q[0]&&x.s<=q[1]);x.sea=w?w[2]*T.d*(x.back?-1:1):0;x.open=!!w&&x.p[0]<35.5;x.bio=C.bio[0][1];for(const b of C.bio)if(x.s>=b[0])x.bio=b[1];G.frame(x,st,dt,'Next: '+NM(T.s[nx][0])+'  '+clock(T.s[nx][1]+st.late+C.st[T.s[nx][0]][3]));if(!playing&&!idle&&G.busy()&&!window.__still)glide()}}
+let idle=0;const glide=(l=0)=>{idle=requestAnimationFrame(n=>{idle=1;if(playing){idle=0;return}draw(l?Math.min(.05,(n-l)/1000):.001);if(G.busy())glide(n);else idle=0})};
+function options(){C=setup(RT[st.route]);if(ix(st.from)<0||ix(st.to)<0||st.from===st.to)[st.from,st.to]=C.def;
+$('route').innerHTML=Object.entries(RT).map(([k,v])=>`<option value="${k}">${v.name}</option>`).join('');$('route').value=st.route;
+const opt=(skip)=>C.st.filter(s=>s[0]!==skip).map(s=>`<option value="${s[0]}">${st.route==='cap'&&s[0]==='EMY'?'San Francisco (bus to Emeryville)':s[1]}</option>`).join('');$('from').innerHTML=opt();$('from').value=st.from;$('to').innerHTML=opt(st.from);$('to').value=st.to;
+const all=C.tr.filter(serves),day=all.filter(runs),seen=new Set();nodate=all.length&&!day.length;const ok=(day.length?day:(l=>l.length?l:all)(all.filter(t=>t.w.some(v=>v[1]-v[0]>60)))).filter(t=>!seen.has(t.n)&&seen.add(t.n)).map(shift).sort((a,b)=>leave(a,ix(st.from))-leave(b,ix(st.from)));if(ok.length&&!ok.some(t=>t.n===st.train)){const sunny=ok.filter(t=>sum(t,6).some(x=>x.li)),f=t=>leave(t,ix(st.from));st.train=(sunny.find(t=>f(t)>=(st.t??0))||sunny.at(-1)||ok.find(t=>f(t)>=(st.t??0))||ok[0]).n}$('train').innerHTML=ok.map(t=>`<option value="${t.n}">${clock(leave(t,ix(st.from))+C.st[ix(st.from)][3])}</option>`).join('');$('train').value=st.train;$('note').textContent=C.note;now=ok.find(t=>t.n===st.train);return ok}
+function update(keep){const ok=options();$('date').value=st.date;if(!ok.length){const a=C.st[ix(st.from)][1],b=C.st[ix(st.to)][1];[st.from,st.to]=C.def;update();$('why').textContent=`No direct train in this list from ${a} to ${b}, so this shows the default trip.`;return}const T=tr();S=sum(T);const A=S[0].m,E=S.at(-1).m+1;if(!keep||st.t<A||st.t>E)st.t=A;$('t').min=A;$('t').max=E;
+const we=[0,6].includes(new Date(st.date+'T12:00').getDay()),L=mins(S,0),Q=mins(S,3),k=pick(L,Q);if(!keep)st.col=k<0?0:3;
+$('ans').textContent=k<0?'Sit on the left side':k>0?'Sit on the right side':'Either side works';
+$('why').textContent=(L+Q===0?`No direct sun reaches the seats on this ${dur(E-A)} trip.`:k?`${Math.min(L,Q)?dur(Math.min(L,Q))+' of':'No direct'} sun on your side, against ${dur(Math.max(L,Q))} on the ${k<0?'right':'left'}.`:`About the same sun on both sides: ${dur(L)} left, ${dur(Q)} right.`)+(()=>{let a=0,b=0;for(const x of S){const w=C.sea.find(q=>x.s>=q[0]&&x.s<=q[1]);if(w)w[2]*T.d*(x.back?-1:1)<0?a++:b++}return a+b<8?'':a>b*3?' Water views are on the left.':b>a*3?' Water views are on the right.':' There are water views on both sides.'})()+(S.some(x=>x.back)?' This train leaves Los Angeles in the other direction, so your seat faces backward from there.':'')+(nodate?" Amtrak's file lists no train for this trip on this date, so this shows a normal day's times.":!we&&st.route==='cal'?' These are weekend local trains; weekday trains run at other times.':'');
+$('late').textContent=st.late?st.late+' min late':'On time';ribbon();
+const box=$('ticks').clientWidth,F=ix(st.from),Z=ix(st.to),K=[],gap=long()?138:122;for(const[i,t]of T.s)if(t>A&&t<E-1){const px=(t-A)/(E-A)*box,last=K.length?K.at(-1)[1]+gap:gap+14;if(px>last&&px<box-gap-14)K.push([i,px])}
+$('ticks').innerHTML=[[F,0],...K,[Z,box]].map(([i,px])=>`<span style="left:${px/box*100}%">${C.st[i][1].replace(' Jack London','')}<br>${when((i===F?leave(T,i):stop0(T,i))+st.late,i)}</span>`).join('');
+const card=(n,on,q,top,lo)=>`<button type="button" ${n} aria-pressed="${on}"><b>${q<0?'Left':q>0?'Right':'Either'}</b>${top}<br><span>${lo}</span></button>`;
+if(ok.length>1){$('dh').textContent='Every train that day';$('dp').textContent='The shadier side for each departure, with minutes of sun on that side.';
+$('deps').innerHTML=ok.map(t=>{const o=t===T?S:sum(t),l=mins(o,0),r=mins(o,3);return card(`data-n="${t.n}"`,t===T,pick(l,r),clock(leave(t,F)+C.st[F][3]),Math.min(l,r)?dur(Math.min(l,r))+' of sun':'No sun')}).join('')}
+else{$('dh').textContent='Best side for each stretch';$('dp').textContent=(st.route==='star'||st.route==='zeph'?'This train runs once a day':'Only one train makes this whole trip')+', so here is the shadier side between stops. Choose a stretch to jump there.';const W=T.s.filter(o=>o[2]>=A&&o[1]<=E);
+$('deps').innerHTML=W.slice(1).map((o,i)=>{const a=W[i],seg=S.filter(x=>x.m>=a[2]&&x.m<o[1]),l=mins(seg,0),r=mins(seg,3),dark=!seg.some(x=>x.li);return card(`data-t="${a[2]}"`,false,pick(l,r),`${C.st[a[0]][1]} to ${C.st[o[0]][1]}`,dark?when(a[2],a[0])+', dark':`${when(a[2],a[0])}, ${l} min left, ${r} min right`)}).join('')}
+draw()}
+function ribbon(){let g=[],s=0;const n=S.length,col=v=>v>.45?'#ff8a1f':v>.1?'#ffd08a':'var(--shade)';for(let j=1;j<=n;j++)if(j===n||col(S[j].v[st.col])!==col(S[s].v[st.col])){g.push(`${col(S[s].v[st.col])} ${s/n*100}% ${j/n*100}%`);s=j}$('rib').style.background=`linear-gradient(90deg,${g.join(',')})`;
+$('seats').innerHTML=COLS.map((c,i)=>{const f=mins(S,i);return`<button type="button" data-c="${i}" aria-pressed="${i===st.col}"><b>${c}</b><span>${f?dur(f)+' of sun':'No direct sun'}</span></button>`}).join('')}
+const stop=()=>{playing=0;cancelAnimationFrame(raf);$('play').textContent='Play trip'};
+const go=(last=0)=>{raf=requestAnimationFrame(n=>{const A=+$('t').min,E=+$('t').max,dt=last?Math.min(.05,(n-last)/1000):0;st.t=Math.min(E,st.t+(E-A)*dt/clampN((E-A)*.32,50,240));draw(dt);st.t>=E?stop():go(n)})};
+const play=()=>{if(playing)return stop();playing=1;if(st.t>=+$('t').max-.01)st.t=+$('t').min;$('play').textContent='Pause';go()};
+$('play').onclick=play;$('t').oninput=e=>{stop();st.t=+e.target.value;draw()};
+for(const k of['route','from','to','train','date'])$(k).onchange=e=>{if(!e.target.value)return;const p=playing;stop();const old=[st.from,st.to];st[k]=e.target.value;if(k==='route'){[st.from,st.to]=RT[st.route].def;st.t=nowMin;st.train=''}if(k==='from'&&st.to===st.from)st.to=old[0];if(k==='date')now=null;update();view(st.view);if(p)play()};
+$('f').onsubmit=e=>e.preventDefault();$('less').onclick=()=>{st.late=Math.max(0,st.late-5);update(1)};$('more').onclick=()=>{st.late=Math.min(180,st.late+5);update(1)};
+const choose=c=>{st.col=c;ribbon();if(st.view==='seat'&&G)G.reset();draw()};
+$('seats').onclick=e=>{const b=e.target.closest('button');if(b){const c=+b.dataset.c;choose(c);$('seats').children[c].focus()}};
+$('deps').onclick=e=>{const b=e.target.closest('button');if(b&&b.dataset.t){st.t=+b.dataset.t;draw();$('scene').scrollIntoView({block:'center',behavior:reduce?'auto':'smooth'})}else if(b){stop();st.train=b.dataset.n;update();scrollTo({top:0,behavior:reduce?'auto':'smooth'});if(!reduce)play()}};
+const view=v=>{st.view=v;const x=moment(tr(),st.t);st.side=Math.sin(x.rel*R)<0?1:-1;for(const[i,k]of[['vin','in'],['vseat','seat'],['vcar','car']])$(i).setAttribute('aria-pressed',v===k);if(G)G.reset();draw()};
+$('vin').onclick=()=>view('in');$('vseat').onclick=()=>view('seat');$('vcar').onclick=()=>view('car');
+let dn=null;const cvs=$('gl');cvs.onpointerdown=e=>{dn={x:e.clientX,y:e.clientY,m:0};cvs.setPointerCapture(e.pointerId)};
+cvs.onpointermove=e=>{if(!dn||!G)return;const dx=e.clientX-dn.x,dy=e.clientY-dn.y;dn.m+=Math.abs(dx)+Math.abs(dy);dn.x=e.clientX;dn.y=e.clientY;G.turn(dx,e.pointerType==='touch'?0:dy,st.view);if(!playing)draw()};
+cvs.onpointerup=e=>{if(dn&&dn.m<6&&G){const b=cvs.getBoundingClientRect(),i=G.hit(e.clientX-b.left,e.clientY-b.top);if(i>=0){st.seat=Math.floor(i/4);choose(i%4)}}dn=null};cvs.onpointercancel=()=>dn=null;
+
+const pt=new Intl.DateTimeFormat('en-CA',{timeZone:'America/Los_Angeles',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(new Date()).reduce((o,p)=>(o[p.type]=p.value,o),{});
+const nowMin=+pt.hour*60+ +pt.minute;
+const start=async d=>{RT=(await import('./data.js')).ROUTES;st.date=`${pt.year}-${pt.month}-${pt.day}`;st.t=nowMin;st.train='';const had=d&&d.train;if(had)st={...st,...d};
+update(!!had);view(st.view);let w=0;const ro=new ResizeObserver(()=>{if(G)G.size();if($('scene').clientWidth!==w){w=$('scene').clientWidth;update(1)}else draw()});ro.observe($('scene'));
+import('./scene.js').then(m=>{G=m.make($('gl'),$('glare'));$('msg').remove();view(st.view);if(!reduce&&!had)play();window.__ok=1}).catch(e=>{G=null;window.__e=String(e&&e.stack||e);$('msg').textContent='The 3D view could not load in this browser. The seat advice and times still work.'})};
+const hot=window.claude?.hot;hot?.snapshot?.(()=>st);hot?.ready?hot.ready(start):start(hot?.data);
+window.__v={set(o){stop();window.__still=1;Object.assign(st,o);if(G)G.snap();ribbon();view(st.view)},adv(n,d){for(let i=0;i<n;i++)draw(d)},info:()=>G&&G.info()};
+}</script></body></html>
